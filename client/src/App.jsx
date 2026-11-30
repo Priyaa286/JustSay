@@ -7,11 +7,16 @@ import CorrectionModal from './components/CorrectionModal';
 import NewCustomerCard from './components/NewCustomerCard';
 import CustomerList from './components/CustomerList';
 import CustomerLedger from './components/CustomerLedger';
+import CommandBox from './components/CommandBox';
+import AnswerCard from './components/AnswerCard';
+import TodoList from './components/TodoList';
 import api from './services/api';
 
 export default function App() {
   const [isOnline, setIsOnline] = useState(false);
-  const [activeTab, setActiveTab] = useState('voice'); // 'voice' | 'customers'
+  const [activeTab, setActiveTab] = useState('voice'); // 'voice' | 'customers' | 'todo'
+  const [voiceKeySet, setVoiceKeySet] = useState(true);
+  const [answerData, setAnswerData] = useState(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
 
   const [pendingData, setPendingData] = useState(null);
@@ -31,8 +36,11 @@ export default function App() {
     let isMounted = true;
     const checkServer = async () => {
       try {
-        await api.checkHealth();
-        if (isMounted) setIsOnline(true);
+        const health = await api.checkHealth();
+        if (isMounted) {
+          setIsOnline(true);
+          setVoiceKeySet(health.data?.voiceKeySet !== false);
+        }
       } catch (err) {
         if (isMounted) setIsOnline(false);
       }
@@ -50,8 +58,14 @@ export default function App() {
     setErrorMessage(null);
     setConfirmedData(null);
     setCancelledMessage(null);
+    setAnswerData(null);
 
-    if (data.status === 'PENDING') {
+    if (data.status === 'ANSWER') {
+      setAnswerData(data);
+      setPendingData(null);
+      setClarifyData(null);
+      setNewCustomerData(null);
+    } else if (data.status === 'PENDING') {
       setPendingData(data);
       setClarifyData(null);
       setNewCustomerData(null);
@@ -156,6 +170,7 @@ export default function App() {
     setConfirmedData(null);
     setCancelledMessage(null);
     setErrorMessage(null);
+    setAnswerData(null);
   };
 
   const handleTabChange = (tab) => {
@@ -277,14 +292,32 @@ export default function App() {
               />
             )}
 
+            {answerData && (
+              <AnswerCard data={answerData} onDismiss={() => setAnswerData(null)} />
+            )}
+
+            {!voiceKeySet && (
+              <div className="key-notice">
+                Voice key not set: the microphone is off. Type a command below. Set GROQ_API_KEY to enable voice.
+              </div>
+            )}
+
             {/* Voice Recording Interaction */}
             <VoiceRecorder
               onVoiceProcessed={handleVoiceProcessed}
+              onError={(err) => setErrorMessage(err)}
+              disabled={!voiceKeySet || isConfirming || isCancelling || isCreatingCustomer}
+            />
+
+            <CommandBox
+              onResult={handleVoiceProcessed}
               onError={(err) => setErrorMessage(err)}
               disabled={isConfirming || isCancelling || isCreatingCustomer}
             />
           </>
         )}
+
+        {activeTab === 'todo' && <TodoList />}
 
         {activeTab === 'customers' && (
           <>
@@ -307,8 +340,14 @@ export default function App() {
         isOpen={isCorrectionOpen}
         data={pendingData}
         onClose={() => setIsCorrectionOpen(false)}
-        onCorrectionComplete={(updatedPending) => {
-          setPendingData(updatedPending);
+        onCorrectionComplete={async (updatedPending) => {
+          // Show the corrected customer's real name and balance
+          try {
+            const ledger = await api.getCustomerLedger(updatedPending.customer.id);
+            setPendingData({ ...updatedPending, customer: ledger.data.customer });
+          } catch {
+            setPendingData(updatedPending);
+          }
           setErrorMessage(null);
         }}
         onError={(err) => setErrorMessage(err)}

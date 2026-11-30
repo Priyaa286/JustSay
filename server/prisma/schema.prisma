@@ -15,6 +15,7 @@ model Customer {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   transactions Transaction[]
+  reminders    Reminder[]
 }
 
 model Transaction {
@@ -29,4 +30,24 @@ model Transaction {
   status      String   @default("PENDING") // PENDING, CONFIRMED, or CANCELLED
   confirmed   Boolean  @default(false)
   createdAt   DateTime @default(now())
+}
+
+// A payment reminder the shopkeeper asked for. Nothing is sent automatically.
+model Reminder {
+  id         String   @id @default(uuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  message    String
+  dueDate    DateTime
+  done       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+// An entry on the shop's restock (order) list.
+model RestockItem {
+  id        String   @id @default(uuid())
+  name      String
+  quantity  String?
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now())
 }

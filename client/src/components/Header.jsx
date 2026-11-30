@@ -35,6 +35,13 @@ export default function Header({ isOnline, activeTab = 'voice', onTabChange }) {
         >
           <span>👥 Customers</span>
         </button>
+        <button
+          type="button"
+          className={`nav-tab ${activeTab === 'todo' ? 'active' : ''}`}
+          onClick={() => onTabChange && onTabChange('todo')}
+        >
+          <span>📋 To-do</span>
+        </button>
       </nav>
     </header>
   );

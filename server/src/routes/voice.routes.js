@@ -8,6 +8,9 @@ const router = express.Router();
 router.post('/', handleAudioUpload, voiceController.processVoiceTransaction);
 router.post('/process', handleAudioUpload, voiceController.processVoiceTransaction);
 
+// Typed command (JSON body: text). Works without any API key.
+router.post('/text', voiceController.processTextCommand);
+
 // Conversational correction endpoint (JSON body: currentDraft, correctionTranscript)
 router.post('/correct', voiceController.correctVoiceTransaction);
 

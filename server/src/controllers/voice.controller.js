@@ -1,12 +1,13 @@
 const fs = require('fs');
 const aiService = require('../services/ai.service');
-const customerService = require('../services/customer.service');
-const ledgerService = require('../services/ledger.service');
+const commandService = require('../services/command.service');
+const rulesService = require('../services/rules.service');
+const env = require('../config/env');
 const { sendSuccess } = require('../utils/response');
 
 /**
- * End-to-end voice transaction handler:
- * Audio → Speech-to-Text (Whisper) → Structured Extraction (Llama) → Customer Resolution → PENDING Transaction
+ * End-to-end voice command handler:
+ * Audio → Speech-to-Text (Whisper) → Intent (balance, reminder, restock or ledger entry) → Result
  */
 const processVoiceTransaction = async (req, res, next) => {
   let filePath = null;
@@ -22,11 +23,15 @@ const processVoiceTransaction = async (req, res, next) => {
 
     filePath = req.file.path;
 
-    // 1. Transcribe audio using Sweety's Whisper pipeli
+    if (!env.HAS_VOICE_KEY && !env.MOCK_TRANSCRIPTION) {
+      const error = new Error('Voice key not set. Type your command instead, or set GROQ_API_KEY.');
+      error.statusCode = 503;
+      error.errorCode = 'KEY_NOT_SET';
+      error.isPublic = true;
+      throw error;
+    }
 
-    console.log('🎤 AUDIO FILE:', filePath);
-    console.log('📦 AUDIO SIZE:', fs.statSync(filePath).size);
-    console.log('🔍 AUDIO HEADER:', fs.readFileSync(filePath).subarray(0, 16).toString('hex'));
+    // 1. Transcribe audio using the Whisper pipeline
 
     const transcriptionResult = await aiService.transcribeAudio(filePath);
     const normalizedTranscript = (transcriptionResult.normalizedTranscript || transcriptionResult.transcript || '').trim();
@@ -40,67 +45,9 @@ const processVoiceTransaction = async (req, res, next) => {
       }, 200);
     }
 
-    // 2. Extract structured transaction using Sweety's Llama pipeline
-    const extractedData = await aiService.extractTransaction(normalizedTranscript);
-
-    // 3. If information is missing or ambiguous, return CLARIFY (DO NOT create DB transaction)
-    if (extractedData.needsClarification) {
-      return sendSuccess(res, 'Transaction requires clarification', {
-        status: 'CLARIFY',
-        transcript: normalizedTranscript,
-        extraction: extractedData,
-        clarificationReason: extractedData.clarificationReason || 'Transaction details are incomplete or ambiguous.'
-      }, 200);
-    }
-
-    // 4. Resolve customer by name or nickname
-    let customer;
-    try {
-      customer = await customerService.resolveCustomerByName(extractedData.person);
-    } catch (resolveError) {
-      if (resolveError.code === 'CUSTOMER_NOT_FOUND') {
-        return sendSuccess(res, 'New customer detected', {
-          status: 'NEW_CUSTOMER_DETECTED',
-          transcript: normalizedTranscript,
-          extraction: extractedData,
-          customer: { name: extractedData.person }
-        }, 200);
-      }
-
-      // Ambiguous customer -> DO NOT create transaction, return CLARIFY
-      return sendSuccess(res, 'Customer could not be resolved', {
-        status: 'CLARIFY',
-        transcript: normalizedTranscript,
-        extraction: extractedData,
-        clarificationReason: resolveError.message
-      }, 200);
-    }
-
-    // 5. Create PENDING transaction in ledger (does NOT update balance)
-    const pendingTransaction = await ledgerService.createTransaction({
-      customerId: customer.id,
-      item: extractedData.item,
-      quantity: extractedData.quantity,
-      amount: extractedData.amount, // in RUPEES
-      type: extractedData.transactionType,
-      transcript: normalizedTranscript
-    });
-
-    // 6. Return PENDING transaction awaiting vendor confirmation
-    return sendSuccess(res, 'Voice transaction processed and awaiting confirmation', {
-      status: 'PENDING',
-      transactionId: pendingTransaction.id,
-      transcript: normalizedTranscript,
-      extraction: extractedData,
-      customer: {
-        id: customer.id,
-        name: customer.name,
-        nickname: customer.nickname,
-        balancePaise: customer.balance,
-        balanceRupees: customer.balance / 100
-      },
-      transaction: pendingTransaction
-    }, 201);
+    // 2. Decide what the shopkeeper asked for and carry it out
+    const result = await commandService.handleCommand(normalizedTranscript);
+    return sendSuccess(res, result.message, result.data, result.httpStatus);
   } catch (error) {
     next(error);
   } finally {
@@ -112,6 +59,24 @@ const processVoiceTransaction = async (req, res, next) => {
         console.error('⚠️ Failed to delete temporary audio file:', cleanupError.message);
       }
     }
+  }
+};
+
+/**
+ * Same pipeline as voice, starting from typed text.
+ */
+const processTextCommand = async (req, res, next) => {
+  try {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!text || text.length > 300) {
+      const error = new Error('Type a command of 1 to 300 characters.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const result = await commandService.handleCommand(text);
+    return sendSuccess(res, result.message, result.data, result.httpStatus);
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -136,7 +101,10 @@ const correctVoiceTransaction = async (req, res, next) => {
       throw error;
     }
 
-    const correctedDraft = await aiService.correctTransaction(currentDraft, correctionTranscript);
+    // With a key the language model applies the correction; without one the local rules do.
+    const correctedDraft = env.HAS_VOICE_KEY || env.MOCK_TRANSCRIPTION
+      ? await aiService.correctTransaction(currentDraft, correctionTranscript)
+      : rulesService.correctDraft(currentDraft, correctionTranscript);
 
     return sendSuccess(res, 'Transaction draft corrected successfully', {
       status: correctedDraft.needsClarification ? 'CLARIFY' : 'DRAFT',
@@ -151,5 +119,6 @@ const correctVoiceTransaction = async (req, res, next) => {
 
 module.exports = {
   processVoiceTransaction,
+  processTextCommand,
   correctVoiceTransaction
 };

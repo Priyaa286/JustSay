@@ -13,6 +13,61 @@
 
 ---
 
+## Run it (one command)
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:3000**. No `.env` file or API key is needed.
+
+| | Without a key | With `GROQ_API_KEY` |
+|---|---|---|
+| Typed commands | Yes (built-in rules) | Yes (balance, reminder, restock by rules; ledger entries by GPT-OSS 120B) |
+| Microphone | Shows "Voice key not set" | Yes (Whisper Large-v3) |
+
+To enable voice, copy `.env.example` to `.env`, set `GROQ_API_KEY`, and run the command again.
+Browsers allow the microphone only on `localhost` or `https`.
+`docker compose down -v` resets the data.
+
+### Try these
+
+| Command | Result |
+|---|---|
+| `Ravi ku 50 rupees paal packet add pannu` | Credit entry, waits for Confirm |
+| `Mani 100 rupees kuduthutaan` | Payment entry, waits for Confirm |
+| `Ravi balance evvalavu?` | Customer balance |
+| `Who owes me money?` | All pending balances and total |
+| `Remind Ravi tomorrow` | Saved reminder with a WhatsApp message you choose to send |
+| `Sugar stock illa, 10 kg order pannu` | Adds to the restock list |
+| `What should I order?` | Reads the restock list |
+| `Sugar vandhuduchu` | Marks the item restocked |
+
+Reminders are never sent automatically. The restock list holds what you say is needed; it does not count stock from sales.
+Without a key, understanding is limited to simple phrases like the ones above and Latin-script spelling for most words.
+
+---
+
+## Project history
+
+The base ledger (voice entry of credit and payments) was first built on 2–4 October 2026 for
+Build Fast with AI: AI Build Challenge 2026 (PS-06) by team Creative Compilers.
+Added on 30 November 2026: balance queries, payment reminders, restock list, typed commands,
+keyless mode, and the one-command Docker setup. The commit history shows each change.
+
+---
+
+## Local development (without Docker)
+
+```bash
+(cd ai && npm ci)
+(cd server && npm ci && cp .env.example .env && npx prisma migrate deploy && node prisma/seed.js && npm run dev)
+(cd client && npm ci && npm run dev)     # second terminal, open http://localhost:5173
+(cd server && npm test)                  # command-understanding tests
+```
+
+---
+
 ## Project Overview
 
 **JustSay** is a voice-first digital ledger designed for street vendors, small shopkeepers, and local businesses who regularly manage credit and payment transactions.
@@ -106,6 +161,10 @@ Before final confirmation, extracted transactions can be reviewed and corrected.
 ### Clarification Handling
 
 If important information is missing or unclear, JustSay can request clarification before recording the transaction.
+
+### Balance Queries, Reminders and Restocking
+
+Ask who owes what, save payment reminders, and keep an order list.
 
 ### Voice and Text Feedback
 
@@ -261,7 +320,6 @@ JustSay/
 │   ├── prisma/
 │   │   ├── schema.prisma            # Database schema
 │   │   ├── seed.js                  # Database seeding
-│   │   └── dev.db                   # SQLite database
 │   ├── src/
 │   │   ├── server.js                # Server entry point
 │   │   ├── app.js                   # Express configuration
@@ -364,132 +422,6 @@ The confirmed transaction is stored in the customer's ledger.
 
 ---
 
-# Setup and Installation
-
-## Prerequisites
-
-Make sure the following are installed:
-
-* Node.js
-* npm
-* Git
-* A Groq API key
-
----
-
-## 1. Clone the Repository
-
-```bash
-git clone https://github.com/Priyaa286/JustSay.git
-cd JustSay
-```
-
----
-
-## 2. Install AI Dependencies
-
-```bash
-cd ai
-npm install
-```
-
----
-
-## 3. Install Backend Dependencies
-
-Open another terminal:
-
-```bash
-cd server
-npm install
-```
-
----
-
-## 4. Install Frontend Dependencies
-
-Open another terminal:
-
-```bash
-cd client
-npm install
-```
-
----
-
-# Environment Variables
-
-Create a `.env` file inside the `server/` directory if required by the backend configuration.
-
-Example:
-
-```env
-GROQ_API_KEY=your_groq_api_key
-PORT=5000
-```
-
-Do not commit API keys or other secrets to GitHub.
-
----
-
-# Database Setup
-
-The backend uses **Prisma ORM with SQLite**.
-
-From the `server/` directory:
-
-```bash
-npx prisma generate
-```
-
-If database migrations are required:
-
-```bash
-npx prisma migrate dev
-```
-
-To seed initial data:
-
-```bash
-node prisma/seed.js
-```
-
----
-
-# Running the Project
-
-The project consists of three main parts:
-
-* AI pipeline
-* Backend server
-* Frontend client
-
-## Start the Backend
-
-```bash
-cd server
-npm run dev
-```
-
-The backend will run on the configured server port.
-
----
-
-## Start the Frontend
-
-In another terminal:
-
-```bash
-cd client
-npm run dev
-```
-
-Vite will provide a local development URL.
-
-Open the displayed URL in your browser.
-
----
-
 ## AI Pipeline
 
 The AI pipeline is integrated with the backend through the project's AI services.
@@ -568,7 +500,7 @@ https://justsay-ledger.onrender.com
 
 **GitHub Repository:**
 
-https://github.com/Priyaa286/JustSay/tree/main
+https://github.com/Priyaa286/JustSay
 
 **Demo Video:**
 
@@ -601,7 +533,7 @@ Potential extensions include:
 
 * Support for additional Indian languages
 * Mobile and Progressive Web App support
-* Automated payment reminders
+* Automatic sending of payment reminders
 * Business analytics and dashboards
 * Daily and monthly financial reports
 * Improved multilingual voice feedback
@@ -610,18 +542,6 @@ Potential extensions include:
 * Multi-user business accounts
 * Offline-first transaction recording
 * Personalized business insights
-
----
-
-# Hackathon
-
-**Build Fast with AI: AI Build Challenge 2026**
-
-**Problem Statement:** PS-06 — AI for Bharat in Indian Languages
-
-**Project:** JustSay
-
-**Team:** Creative Compilers
 
 ---
 

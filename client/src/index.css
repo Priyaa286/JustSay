@@ -1169,3 +1169,32 @@ body {
   border: 1px solid var(--border-cream);
 }
 
+
+/* Typed commands, answers, reminders and restock list */
+.command-box { display: flex; flex-direction: column; gap: 10px; }
+.command-row { display: flex; gap: 8px; }
+.command-row .form-input { flex: 1; min-width: 0; }
+.btn.command-send { flex: 0 0 auto; width: auto; }
+.command-samples { display: flex; flex-wrap: wrap; gap: 6px; }
+.command-sample {
+  border: 1px solid var(--border-cream); background: var(--bg-cream-soft); color: var(--text-secondary);
+  border-radius: var(--radius-full); padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.command-sample:hover:not(:disabled) { border-color: var(--primary-terracotta); color: var(--primary-terracotta); }
+.answer-card { display: flex; flex-direction: column; gap: 12px; border-color: var(--primary-terracotta); }
+.answer-heard { font-size: 12px; color: var(--text-secondary); }
+.answer-reply { font-size: 18px; font-weight: 700; color: var(--text-primary); }
+.share-message { background: var(--bg-cream-soft); border-radius: var(--radius-sm); padding: 12px; margin-top: 8px; font-size: 13px; }
+.share-actions { display: flex; gap: 8px; margin-top: 8px; }
+.share-actions .btn { flex: 1; text-align: center; text-decoration: none; }
+.todo-list { display: flex; flex-direction: column; gap: 12px; }
+.todo-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.todo-row .btn { flex: 0 0 auto; width: auto; }
+.todo-meta, .todo-empty { font-size: 12px; color: var(--text-secondary); }
+.todo-item-name { text-transform: capitalize; }
+.key-notice {
+  background: var(--badge-pending-bg); color: var(--badge-pending-text);
+  border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; font-weight: 600;
+}
+
+.mic-button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }

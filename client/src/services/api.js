@@ -64,6 +64,32 @@ export const api = {
     return handleResponse(res);
   },
 
+  /** Runs a typed command (works without an API key) */
+  async processText(text) {
+    const res = await fetch(endpoint('/api/voice/text'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    return handleResponse(res);
+  },
+
+  async getReminders() {
+    return handleResponse(await fetch(endpoint('/api/reminders')));
+  },
+
+  async completeReminder(id) {
+    return handleResponse(await fetch(endpoint(`/api/reminders/${id}/done`), { method: 'POST' }));
+  },
+
+  async getRestockList() {
+    return handleResponse(await fetch(endpoint('/api/restock')));
+  },
+
+  async completeRestockItem(id) {
+    return handleResponse(await fetch(endpoint(`/api/restock/${id}/done`), { method: 'POST' }));
+  },
+
   /**
    * Confirms a PENDING transaction atomically in the ledger
    * @param {string} transactionId - UUID of the transaction to confirm

@@ -25,4 +25,10 @@ const parseEnv = () => {
 
 const env = parseEnv();
 
+// A blank value or the placeholder from .env.example both mean "no key".
+const key = (env.GROQ_API_KEY || '').trim();
+env.GROQ_API_KEY = key && key !== 'your_groq_api_key_here' ? key : '';
+if (!env.GROQ_API_KEY) delete process.env.GROQ_API_KEY;
+env.HAS_VOICE_KEY = Boolean(env.GROQ_API_KEY);
+
 module.exports = env;
