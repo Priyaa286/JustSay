@@ -11,6 +11,7 @@ import CommandBox from './components/CommandBox';
 import AnswerCard from './components/AnswerCard';
 import TodoList from './components/TodoList';
 import api from './services/api';
+import { browserSpeechSupported } from './services/browserSpeech';
 
 export default function App() {
   const [isOnline, setIsOnline] = useState(false);
@@ -298,7 +299,9 @@ export default function App() {
 
             {!voiceKeySet && (
               <div className="key-notice">
-                Voice key not set: the microphone is off. Type a command below. Set GROQ_API_KEY to enable voice.
+                {browserSpeechSupported
+                  ? 'Voice key not set: the mic uses your browser’s speech recognition (needs internet). You can also type below. Set GROQ_API_KEY for Whisper.'
+                  : 'Voice key not set and this browser has no speech recognition. Type a command below, or set GROQ_API_KEY.'}
               </div>
             )}
 
@@ -306,7 +309,8 @@ export default function App() {
             <VoiceRecorder
               onVoiceProcessed={handleVoiceProcessed}
               onError={(err) => setErrorMessage(err)}
-              disabled={!voiceKeySet || isConfirming || isCancelling || isCreatingCustomer}
+              useBrowserSpeech={!voiceKeySet}
+              disabled={(!voiceKeySet && !browserSpeechSupported) || isConfirming || isCancelling || isCreatingCustomer}
             />
 
             <CommandBox

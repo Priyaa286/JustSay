@@ -24,9 +24,9 @@ Open **http://localhost:3000**. No `.env` file or API key is needed.
 | | Without a key | With `GROQ_API_KEY` |
 |---|---|---|
 | Typed commands | Yes (built-in rules) | Yes (balance, reminder, restock by rules; ledger entries by GPT-OSS 120B) |
-| Microphone | Shows "Voice key not set" | Yes (Whisper Large-v3) |
+| Microphone | Shows "Voice key not set" and uses the browser's speech recognition (Chrome or Edge, needs internet; audio goes to the browser vendor's service) | Yes (Whisper Large-v3) |
 
-To enable voice, copy `.env.example` to `.env`, set `GROQ_API_KEY`, and run the command again.
+To use Whisper for voice, copy `.env.example` to `.env`, set `GROQ_API_KEY`, and run the command again.
 Browsers allow the microphone only on `localhost` or `https`.
 `docker compose down -v` resets the data.
 

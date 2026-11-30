@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import api from '../services/api';
+import { listenOnce } from '../services/browserSpeech';
 
-export default function VoiceRecorder({ onVoiceProcessed, onError, disabled }) {
+export default function VoiceRecorder({ onVoiceProcessed, onError, disabled, useBrowserSpeech }) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -11,10 +12,12 @@ export default function VoiceRecorder({ onVoiceProcessed, onError, disabled }) {
   const audioChunksRef = useRef([]);
   const timerIntervalRef = useRef(null);
   const streamRef = useRef(null);
+  const recogniserRef = useRef(null);
 
   useEffect(() => {
     return () => {
-      // Cleanup any active stream and timer on unmount
+      // Cleanup any active recogniser, stream and timer on unmount
+      if (recogniserRef.current) recogniserRef.current.abort();
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
@@ -28,9 +31,62 @@ export default function VoiceRecorder({ onVoiceProcessed, onError, disabled }) {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
+  const stopTimer = () => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+  };
+
+  const startTimer = () => {
+    setRecordingSeconds(0);
+    timerIntervalRef.current = setInterval(() => {
+      setRecordingSeconds((prev) => prev + 1);
+    }, 1000);
+  };
+
+  // Keyless voice: the browser turns speech into text, then it runs like a typed command
+  const sendText = async (text) => {
+    setIsProcessing(true);
+    try {
+      const response = await api.processText(text);
+      if (onVoiceProcessed) onVoiceProcessed(response.data);
+    } catch (err) {
+      if (onError) onError(err.message || 'Could not process the command.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const startBrowserListening = () => {
+    try {
+      recogniserRef.current = listenOnce({
+        onText: sendText,
+        onError: (message) => {
+          setPermissionError(message);
+          if (onError) onError(message);
+        },
+        onEnd: () => {
+          stopTimer();
+          setIsRecording(false);
+          recogniserRef.current = null;
+        }
+      });
+      setIsRecording(true);
+      startTimer();
+    } catch (err) {
+      if (onError) onError('Could not start speech recognition. Type your command instead.');
+    }
+  };
+
   const startRecording = async () => {
     setPermissionError(null);
     if (onError) onError(null);
+
+    if (useBrowserSpeech) {
+      startBrowserListening();
+      return;
+    }
 
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -90,11 +146,7 @@ export default function VoiceRecorder({ onVoiceProcessed, onError, disabled }) {
 
       recorder.start(100); // chunk every 100ms
       setIsRecording(true);
-      setRecordingSeconds(0);
-
-      timerIntervalRef.current = setInterval(() => {
-        setRecordingSeconds((prev) => prev + 1);
-      }, 1000);
+      startTimer();
     } catch (err) {
       console.error('Microphone access error:', err);
       let message = 'Could not access microphone.';
@@ -111,9 +163,11 @@ export default function VoiceRecorder({ onVoiceProcessed, onError, disabled }) {
   };
 
   const stopRecording = () => {
-    if (timerIntervalRef.current) {
-      clearInterval(timerIntervalRef.current);
-      timerIntervalRef.current = null;
+    stopTimer();
+
+    if (recogniserRef.current) {
+      recogniserRef.current.stop(); // onEnd resets the button
+      return;
     }
 
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -217,7 +271,7 @@ export default function VoiceRecorder({ onVoiceProcessed, onError, disabled }) {
         <div style={{ marginTop: '8px' }}>
           <div className="spinner"></div>
           <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--primary-terracotta)' }}>
-            Processing Tamil / Tanglish speech...
+            {useBrowserSpeech ? 'Processing your command...' : 'Processing Tamil / Tanglish speech...'}
           </span>
         </div>
       )}
