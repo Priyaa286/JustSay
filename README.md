@@ -50,10 +50,7 @@ Without a key, understanding is limited to simple phrases like the ones above an
 
 ## Project history
 
-The base ledger (voice entry of credit and payments) was first built on 2–4 October 2026 for
-Build Fast with AI: AI Build Challenge 2026 (PS-06) by team Creative Compilers.
-Added on 30 November 2026: balance queries, payment reminders, restock list, typed commands,
-keyless mode, and the one-command Docker setup. The commit history shows each change.
+Extends an earlier prototype (2–4 October 2026). Added on 30 November 2026: balance queries, reminders, restock list, typed and browser voice commands, keyless mode and Docker setup.
 
 ---
 
