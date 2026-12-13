@@ -259,5 +259,101 @@
       "transactionType": "CREDIT",
       "needsClarification": false
     }
+  },
+  {
+    "id": "TC-21",
+    "description": "Tamil script credit transaction",
+    "input": "ரவி கிட்ட 250 ரூபாய் கடனா எழுதிக்கோ.",
+    "category": "TAMIL_CREDIT",
+    "expected": {
+      "person": "Ravi",
+      "amount": 250,
+      "transactionType": "CREDIT",
+      "needsClarification": false
+    }
+  },
+  {
+    "id": "TC-22",
+    "description": "Tamil script payment transaction",
+    "input": "குமார் 500 ரூபாய் கொடுத்துட்டாரு.",
+    "category": "TAMIL_PAYMENT",
+    "expected": {
+      "person": "Kumar",
+      "amount": 500,
+      "transactionType": "PAYMENT",
+      "needsClarification": false
+    }
+  },
+  {
+    "id": "TC-23",
+    "description": "Tanglish credit transaction",
+    "input": "Ravi ku 250 rooba credit podu.",
+    "category": "TANGLISH_CREDIT",
+    "expected": {
+      "person": "Ravi",
+      "amount": 250,
+      "transactionType": "CREDIT",
+      "needsClarification": false
+    }
+  },
+  {
+    "id": "TC-24",
+    "description": "Tanglish payment transaction",
+    "input": "Kumar 500 kuduthutaru.",
+    "category": "TANGLISH_PAYMENT",
+    "expected": {
+      "person": "Kumar",
+      "amount": 500,
+      "transactionType": "PAYMENT",
+      "needsClarification": false
+    }
+  },
+  {
+    "id": "TC-25",
+    "description": "English credit transaction",
+    "input": "Add 250 rupees as credit for Ravi.",
+    "category": "ENGLISH_CREDIT",
+    "expected": {
+      "person": "Ravi",
+      "amount": 250,
+      "transactionType": "CREDIT",
+      "needsClarification": false
+    }
+  },
+  {
+    "id": "TC-26",
+    "description": "English payment transaction",
+    "input": "Kumar paid 500 rupees.",
+    "category": "ENGLISH_PAYMENT",
+    "expected": {
+      "person": "Kumar",
+      "amount": 500,
+      "transactionType": "PAYMENT",
+      "needsClarification": false
+    }
+  },
+  {
+    "id": "TC-27",
+    "description": "Hindi credit transaction",
+    "input": "रवि के खाते में 250 रुपये उधार लिख दो।",
+    "category": "HINDI_CREDIT",
+    "expected": {
+      "person": "Ravi",
+      "amount": 250,
+      "transactionType": "CREDIT",
+      "needsClarification": false
+    }
+  },
+  {
+    "id": "TC-28",
+    "description": "Hindi payment transaction",
+    "input": "कुमार ने 500 रुपये दे दिए।",
+    "category": "HINDI_PAYMENT",
+    "expected": {
+      "person": "Kumar",
+      "amount": 500,
+      "transactionType": "PAYMENT",
+      "needsClarification": false
+    }
   }
 ]

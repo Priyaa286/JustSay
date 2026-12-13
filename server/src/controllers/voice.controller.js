@@ -1,18 +1,37 @@
 const fs = require('fs');
 const aiService = require('../services/ai.service');
-const commandService = require('../services/command.service');
-const rulesService = require('../services/rules.service');
-const env = require('../config/env');
+const customerService = require('../services/customer.service');
+const ledgerService = require('../services/ledger.service');
 const { sendSuccess } = require('../utils/response');
+const idempotency = require('../utils/idempotency');
 
 /**
- * End-to-end voice command handler:
- * Audio → Speech-to-Text (Whisper) → Intent (balance, reminder, restock or ledger entry) → Result
+ * End-to-end voice transaction handler:
+ * Audio → Speech-to-Text (Whisper) → Structured Extraction (Llama) → Customer Resolution → PENDING Transaction
  */
 const processVoiceTransaction = async (req, res, next) => {
+  const totalStart = Date.now();
   let filePath = null;
+  const idemKey = idempotency.getIdempotencyKey(req);
 
   try {
+    if (req.file) {
+      filePath = req.file.path;
+    }
+
+    if (idemKey) {
+      const existing = idempotency.getEntry(idemKey);
+      if (existing) {
+        if (existing.status === 'COMPLETED') {
+          return res.status(existing.statusCode).json(existing.body);
+        }
+        if (existing.status === 'IN_FLIGHT') {
+          const result = await existing.promise;
+          return res.status(result.statusCode).json(result.body);
+        }
+      }
+    }
+
     if (!req.file) {
       const error = new Error('No audio file uploaded. Please speak again.');
       error.statusCode = 400;
@@ -21,34 +40,171 @@ const processVoiceTransaction = async (req, res, next) => {
       throw error;
     }
 
-    filePath = req.file.path;
-
-    if (!env.HAS_VOICE_KEY && !env.MOCK_TRANSCRIPTION) {
-      const error = new Error('Voice key not set. Type your command instead, or set GROQ_API_KEY.');
-      error.statusCode = 503;
-      error.errorCode = 'KEY_NOT_SET';
+    const fileStat = fs.statSync(filePath);
+    if (fileStat.size === 0) {
+      const error = new Error('Uploaded audio file is empty. Please record again.');
+      error.statusCode = 400;
+      error.errorCode = 'AUDIO_EMPTY';
       error.isPublic = true;
       throw error;
     }
 
-    // 1. Transcribe audio using the Whisper pipeline
+    const executePipeline = async () => {
+      const timings = {
+        whisperMs: 0,
+        extractionMs: 0,
+        customerResolutionMs: 0,
+        dbCreateMs: 0,
+        totalMs: 0
+      };
 
-    const transcriptionResult = await aiService.transcribeAudio(filePath);
-    const normalizedTranscript = (transcriptionResult.normalizedTranscript || transcriptionResult.transcript || '').trim();
+      // 1. Transcribe audio using Whisper
+      const whisperStart = Date.now();
+      const transcriptionResult = await aiService.transcribeAudio(filePath);
+      timings.whisperMs = Date.now() - whisperStart;
 
-    if (!normalizedTranscript) {
-      return sendSuccess(res, 'No speech detected in audio', {
-        status: 'CLARIFY',
-        transcript: '',
-        extraction: null,
-        clarificationReason: 'No speech detected in audio.'
-      }, 200);
+      const normalizedTranscript = (transcriptionResult.normalizedTranscript || transcriptionResult.transcript || '').trim();
+
+      if (!normalizedTranscript || transcriptionResult.silenceDetected) {
+        timings.totalMs = Date.now() - totalStart;
+        return {
+          statusCode: 200,
+          body: {
+            success: true,
+            message: "I couldn't hear anything. Please try again.",
+            data: {
+              status: 'CLARIFY',
+              transcript: '',
+              extraction: null,
+              clarificationReason: "I couldn't hear anything. Please try again.",
+              timings
+            }
+          }
+        };
+      }
+
+      // 2. Extract structured transaction using LLM
+      const extractStart = Date.now();
+      const extractedData = await aiService.extractTransaction(normalizedTranscript);
+      timings.extractionMs = Date.now() - extractStart;
+
+      // 3. If information is missing or ambiguous, return CLARIFY (DO NOT create DB transaction)
+      if (extractedData.needsClarification) {
+        timings.totalMs = Date.now() - totalStart;
+        return {
+          statusCode: 200,
+          body: {
+            success: true,
+            message: 'Transaction requires clarification',
+            data: {
+              status: 'CLARIFY',
+              transcript: normalizedTranscript,
+              extraction: extractedData,
+              clarificationReason: extractedData.clarificationReason || 'Transaction details are incomplete or ambiguous.',
+              timings
+            }
+          }
+        };
+      }
+
+      // 4. Resolve customer by name or nickname
+      const resolveStart = Date.now();
+      let customer;
+      try {
+        customer = await customerService.resolveCustomerByName(extractedData.person);
+        timings.customerResolutionMs = Date.now() - resolveStart;
+      } catch (resolveError) {
+        timings.customerResolutionMs = Date.now() - resolveStart;
+        timings.totalMs = Date.now() - totalStart;
+
+        if (resolveError.code === 'CUSTOMER_NOT_FOUND') {
+          return {
+            statusCode: 200,
+            body: {
+              success: true,
+              message: 'New customer detected',
+              data: {
+                status: 'NEW_CUSTOMER_DETECTED',
+                transcript: normalizedTranscript,
+                extraction: extractedData,
+                customer: { name: extractedData.person },
+                timings
+              }
+            }
+          };
+        }
+
+        // Ambiguous customer -> DO NOT create transaction, return MULTIPLE_MATCHES / CLARIFY
+        return {
+          statusCode: 200,
+          body: {
+            success: true,
+            message: resolveError.message,
+            data: {
+              status: resolveError.code === 'CUSTOMER_AMBIGUOUS' ? 'MULTIPLE_MATCHES' : 'CLARIFY',
+              transcript: normalizedTranscript,
+              extraction: extractedData,
+              candidates: resolveError.candidates || [],
+              clarificationReason: resolveError.message,
+              timings
+            }
+          }
+        };
+      }
+
+      // 5. Create PENDING transaction in ledger (does NOT update balance)
+      const dbStart = Date.now();
+      const pendingTransaction = await ledgerService.createTransaction({
+        customerId: customer.id,
+        item: extractedData.item,
+        quantity: extractedData.quantity,
+        amount: extractedData.amount, // in RUPEES
+        type: extractedData.transactionType,
+        transcript: normalizedTranscript
+      });
+      timings.dbCreateMs = Date.now() - dbStart;
+      timings.totalMs = Date.now() - totalStart;
+
+      // 6. Return PENDING transaction awaiting vendor confirmation
+      return {
+        statusCode: 201,
+        body: {
+          success: true,
+          message: 'Voice transaction processed and awaiting confirmation',
+          data: {
+            status: 'PENDING',
+            transactionId: pendingTransaction.id,
+            transcript: normalizedTranscript,
+            extraction: extractedData,
+            customer: {
+              id: customer.id,
+              name: customer.name,
+              nickname: customer.nickname,
+              balancePaise: customer.balance,
+              balanceRupees: customer.balance / 100
+            },
+            transaction: pendingTransaction,
+            timings
+          }
+        }
+      };
+    };
+
+    const pipelinePromise = executePipeline();
+    if (idemKey) {
+      idempotency.setInFlight(idemKey, pipelinePromise);
     }
 
-    // 2. Decide what the shopkeeper asked for and carry it out
-    const result = await commandService.handleCommand(normalizedTranscript);
-    return sendSuccess(res, result.message, result.data, result.httpStatus);
+    const result = await pipelinePromise;
+    if (idemKey) {
+      idempotency.setCompleted(idemKey, result.statusCode, result.body);
+    }
+
+    return res.status(result.statusCode).json(result.body);
   } catch (error) {
+    if (idemKey) {
+      idempotency.clearKey(idemKey);
+    }
     next(error);
   } finally {
     // Guaranteed cleanup of uploaded temporary audio file
@@ -59,24 +215,6 @@ const processVoiceTransaction = async (req, res, next) => {
         console.error('⚠️ Failed to delete temporary audio file:', cleanupError.message);
       }
     }
-  }
-};
-
-/**
- * Same pipeline as voice, starting from typed text.
- */
-const processTextCommand = async (req, res, next) => {
-  try {
-    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
-    if (!text || text.length > 300) {
-      const error = new Error('Type a command of 1 to 300 characters.');
-      error.statusCode = 400;
-      throw error;
-    }
-    const result = await commandService.handleCommand(text);
-    return sendSuccess(res, result.message, result.data, result.httpStatus);
-  } catch (error) {
-    next(error);
   }
 };
 
@@ -101,10 +239,7 @@ const correctVoiceTransaction = async (req, res, next) => {
       throw error;
     }
 
-    // With a key the language model applies the correction; without one the local rules do.
-    const correctedDraft = env.HAS_VOICE_KEY || env.MOCK_TRANSCRIPTION
-      ? await aiService.correctTransaction(currentDraft, correctionTranscript)
-      : rulesService.correctDraft(currentDraft, correctionTranscript);
+    const correctedDraft = await aiService.correctTransaction(currentDraft, correctionTranscript);
 
     return sendSuccess(res, 'Transaction draft corrected successfully', {
       status: correctedDraft.needsClarification ? 'CLARIFY' : 'DRAFT',
@@ -119,6 +254,5 @@ const correctVoiceTransaction = async (req, res, next) => {
 
 module.exports = {
   processVoiceTransaction,
-  processTextCommand,
   correctVoiceTransaction
 };

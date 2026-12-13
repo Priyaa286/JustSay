@@ -1,5 +1,7 @@
+import { normalizeSpokenNumbers } from './numberParser.js';
+
 /**
- * Transcript normalization utility for Tamil, Tanglish, and English code-switched speech.
+ * Transcript normalization utility for Tamil, Tanglish, Hindi, Hinglish, and English code-switched speech.
  * Designed for street vendor and Kirana shopkeeper speech patterns.
  */
 
@@ -60,8 +62,13 @@ export function normalizeTranscript(transcript) {
   // 2. Clean leading/trailing quotes and redundant punctuation
   text = text.replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
 
-  // 3. Normalize currency markers: "rs", "rs.", "inr", "rooba", "roobai", "rubai" -> "rupees"
-  text = text.replace(/\b(rs|inr|rooba|roobai|rubai|roo)\b\.?/gi, 'rupees');
+  // 3. Normalize comma-formatted Indian/standard numbers (e.g., "1,000" -> "1000", "10,000" -> "10000")
+  text = text.replace(/(\d),(?=\d{3}\b)/g, '$1');
+
+  // 4. Normalize currency markers: Tamil/Tanglish/Hindi/Hinglish/English -> "rupees"
+  text = text.replace(/\b(rs|inr|rooba|roobai|rubai|roo|rupaye|rupaiye|rupai|rupee)\b\.?/gi, 'rupees');
+  text = text.replace(/(\d+)\s*\/-/g, '$1 rupees');
+  text = text.replace(/(रुपये|रुपए|रुपया|ரூபாய்|రూపాయలు|రూపాయి)/g, 'rupees');
 
   // 4. Normalize hyphenated suffixes e.g. "Ravi-ku" -> "Ravi ku", "account-la" -> "account la", "add-pannu" -> "add pannu"
   text = text.replace(/([a-zA-Z\u0B80-\u0BFF]+)-(ku|ukku|la|oda|kitta|pannu|podu)\b/gi, '$1 $2');
@@ -76,7 +83,11 @@ export function normalizeTranscript(transcript) {
     return true;
   });
 
-  return cleanedWords.join(' ').trim();
+  // 6. Normalize common Whisper phonetic mishearings of Tanglish credit terms
+  text = text.replace(/\b(kadal|kadhal|kathan)\b/gi, 'kadan');
+
+  // 7. Normalize spoken Tamil/Tanglish/Hindi/Hinglish/Telugu number words into digits
+  return normalizeSpokenNumbers(cleanedWords.join(' ').trim());
 }
 
 /**

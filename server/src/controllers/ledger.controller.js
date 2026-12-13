@@ -41,7 +41,7 @@ const cancelTransaction = async (req, res, next) => {
 
 const getAllConfirmedLedger = async (req, res, next) => {
   try {
-    const transactions = await ledgerService.getAllConfirmedTransactions();
+    const transactions = await ledgerService.getAllConfirmedTransactions(req.query.status);
     return sendSuccess(res, 'Confirmed ledger transactions retrieved successfully', transactions);
   } catch (error) {
     next(error);

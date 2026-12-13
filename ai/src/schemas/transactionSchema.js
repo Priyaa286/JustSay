@@ -34,7 +34,11 @@ export const TransactionSchema = z.object({
   reference: ReferenceSchema.default(null),
   confidence: z.number().min(0).max(1).default(0.9).describe('Extraction confidence score between 0.0 and 1.0'),
   needsClarification: z.boolean().default(false).describe('True if information is missing, ambiguous, or needs vendor clarification'),
-  clarificationReason: z.string().nullable().default(null).describe('Explanation of why clarification is needed, if any')
+  clarificationReason: z.string().nullable().default(null).describe('Explanation of why clarification is needed, if any'),
+  contact: z.object({
+    phoneNumber: z.string().nullable().default(null),
+    whatsappConsentDeclared: z.boolean().nullable().default(null)
+  }).nullable().optional().default(null)
 });
 
 export default TransactionSchema;

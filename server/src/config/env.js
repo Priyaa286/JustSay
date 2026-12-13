@@ -11,7 +11,8 @@ const envSchema = z.object({
   CLIENT_URL: z.string().default('http://localhost:5173'),
   MOCK_TRANSCRIPTION: z.string().optional().default('false').transform((val) => val.toLowerCase() === 'true'),
   GROQ_WHISPER_MODEL: z.string().optional().default('whisper-large-v3'),
-  GROQ_LLAMA_MODEL: z.string().optional().default('openai/gpt-oss-120b')
+  GROQ_LLM_MODEL: z.string().optional(),
+  GROQ_LLAMA_MODEL: z.string().optional()
 });
 
 const parseEnv = () => {
@@ -20,7 +21,11 @@ const parseEnv = () => {
     console.error('❌ Invalid environment configuration:', result.error.format());
     process.exit(1);
   }
-  return result.data;
+  const data = result.data;
+  const resolvedLlmModel = data.GROQ_LLM_MODEL || data.GROQ_LLAMA_MODEL || 'openai/gpt-oss-120b';
+  data.GROQ_LLM_MODEL = resolvedLlmModel;
+  data.GROQ_LLAMA_MODEL = resolvedLlmModel;
+  return data;
 };
 
 const env = parseEnv();

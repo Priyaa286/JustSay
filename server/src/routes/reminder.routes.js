@@ -1,25 +1,15 @@
 const express = require('express');
-const reminderService = require('../services/reminder.service');
-const { sendSuccess, sendError } = require('../utils/response');
+const reminderController = require('../controllers/reminder.controller');
+const { validatePrepareReminder, validateUpdateReminder } = require('../validators/reminder.validator');
 
 const router = express.Router();
 
-router.get('/', async (req, res, next) => {
-  try {
-    return sendSuccess(res, 'Reminder list retrieved', await reminderService.listOpenReminders());
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.post('/:id/done', async (req, res, next) => {
-  try {
-    const found = await reminderService.completeReminder(req.params.id);
-    if (!found) return sendError(res, 'Reminder not found', 404, 'NOT_FOUND');
-    return sendSuccess(res, 'Reminder marked done');
-  } catch (error) {
-    next(error);
-  }
-});
+router.post('/prepare', validatePrepareReminder, reminderController.prepareReminder);
+router.get('/', reminderController.getReminders);
+router.get('/due', reminderController.getDueReminders);
+router.get('/:id', reminderController.getReminderById);
+router.patch('/:id', validateUpdateReminder, reminderController.updateReminder);
+router.post('/:id/whatsapp-link', reminderController.generateWhatsappLink);
+router.post('/:id/cancel', reminderController.cancelReminder);
 
 module.exports = router;

@@ -1,0 +1,200 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f7f1e5;
+  --card: #fff9ef;
+  --recess: #efe6d5;
+  --primary: #b85c45;
+  --primary-strong: #9e4b36;
+  --on-primary: #fff9ef;
+  --ink: #33251f;
+  --ink-2: #6e5d54;
+  --line: #e2d5c1;
+  --credit: #2e6b4e;
+  --credit-bg: #e7f1ec;
+  --debit: #b84235;
+  --debit-bg: #f9e8e6;
+  --shadow: 51 37 31;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #1d1613;
+  --card: #271e1a;
+  --recess: #15100d;
+  --primary: #d27a62;
+  --primary-strong: #e08d76;
+  --on-primary: #1d1613;
+  --ink: #f3e9da;
+  --ink-2: #bfae9f;
+  --line: #3d3028;
+  --credit: #84c6a3;
+  --credit-bg: #1d3128;
+  --debit: #ec8f82;
+  --debit-bg: #3a221e;
+  --shadow: 0 0 0;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-recess: var(--recess);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-on-primary: var(--on-primary);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-credit: var(--credit);
+  --color-credit-bg: var(--credit-bg);
+  --color-debit: var(--debit);
+  --color-debit-bg: var(--debit-bg);
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --radius-paper: 0.625rem;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+}
+
+@layer components {
+  .paper {
+    @apply bg-card border border-line rounded-paper;
+    box-shadow:
+      0 1px 0 rgb(var(--shadow) / 0.04),
+      0 6px 18px -10px rgb(var(--shadow) / 0.18);
+  }
+  .recessed {
+    @apply bg-recess rounded-paper;
+    box-shadow: inset 0 1px 2px rgb(var(--shadow) / 0.08);
+  }
+  .ruled {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 31px,
+      color-mix(in srgb, var(--line) 80%, transparent) 31px,
+      color-mix(in srgb, var(--line) 80%, transparent) 32px
+    );
+  }
+  .perforation {
+    background-image: radial-gradient(circle, var(--line) 1.2px, transparent 1.6px);
+    background-size: 10px 4px;
+    background-repeat: repeat-x;
+    height: 4px;
+  }
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .tactile {
+    transition:
+      transform 120ms ease,
+      box-shadow 160ms ease,
+      background-color 160ms ease;
+  }
+  .tactile:active {
+    transform: translateY(1px) scale(0.985);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+  50% {
+    transform: scale(1.035);
+    box-shadow: 0 0 0 18px color-mix(in srgb, var(--primary) 0%, transparent);
+  }
+}
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes shimmer {
+  0% {
+    background-position: -200px 0;
+  }
+  100% {
+    background-position: 200px 0;
+  }
+}
+
+.animate-breathe {
+  animation: breathe 3.6s ease-in-out infinite;
+}
+.animate-spin-slow {
+  animation: spin-slow 1.4s linear infinite;
+}
+.animate-rise {
+  animation: rise 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.animate-sheet-up {
+  animation: sheet-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.animate-fade-in {
+  animation: fade-in 200ms ease both;
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--recess) 0, var(--line) 50%, var(--recess) 100%);
+  background-size: 400px 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -1,4 +1,5 @@
 const prisma = require('../config/prisma');
+const notificationService = require('./notification.service');
 
 const TRANSACTION_TYPES = {
   CREDIT: 'CREDIT',
@@ -54,13 +55,21 @@ const createTransaction = async ({ customerId, item, quantity, amount, type, tra
         }
       });
 
+      const previousBalancePaise = customer.balance;
       const balanceChange = type === TRANSACTION_TYPES.CREDIT ? amountPaise : -amountPaise;
 
-      await tx.customer.update({
+      const updatedCustomer = await tx.customer.update({
         where: { id: customerId },
         data: {
           balance: { increment: balanceChange }
         }
+      });
+
+      await notificationService.createTransactionNotification(tx, {
+        transaction,
+        customer: updatedCustomer,
+        previousBalancePaise,
+        newBalancePaise: updatedCustomer.balance
       });
 
       return transaction;
@@ -121,6 +130,8 @@ const confirmTransaction = async (transactionId) => {
       throw err;
     }
 
+    const previousBalancePaise = customer.balance;
+
     // Mark as confirmed
     const updatedTransaction = await tx.transaction.update({
       where: { id: transactionId },
@@ -138,6 +149,24 @@ const confirmTransaction = async (transactionId) => {
         balance: { increment: balanceChange }
       }
     });
+
+    await notificationService.createTransactionNotification(tx, {
+      transaction: updatedTransaction,
+      customer: updatedCustomer,
+      previousBalancePaise,
+      newBalancePaise: updatedCustomer.balance
+    });
+
+    // Auto-cancel active/scheduled reminders if customer balance is now settled (<= 0)
+    if (updatedCustomer.balance <= 0 && tx.reminder && typeof tx.reminder.updateMany === 'function') {
+      await tx.reminder.updateMany({
+        where: {
+          customerId: transaction.customerId,
+          status: { in: ['DRAFT', 'SCHEDULED', 'READY_TO_SEND'] }
+        },
+        data: { status: 'CANCELLED' }
+      });
+    }
 
     return {
       alreadyConfirmed: false,
@@ -216,11 +245,13 @@ const getCustomerBalance = async (customerId) => {
 };
 
 /**
- * Retrieves confirmed ledger transactions across all customers.
+ * Retrieves ledger transactions across all customers (defaults to CONFIRMED, or filtered by status / ALL).
  */
-const getAllConfirmedTransactions = async () => {
+const getAllConfirmedTransactions = async (statusFilter) => {
+  const normalized = statusFilter ? String(statusFilter).toUpperCase() : 'CONFIRMED';
+  const where = normalized === 'ALL' ? {} : { status: normalized };
   return await prisma.transaction.findMany({
-    where: { status: 'CONFIRMED' },
+    where,
     include: {
       customer: {
         select: {

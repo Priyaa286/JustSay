@@ -121,7 +121,7 @@ const extractTransaction = async (transcript, context = null, options = {}) => {
   const ai = await getAiEngine();
   try {
     const result = await ai.extractTransaction(transcript, context, {
-      model: env.GROQ_LLAMA_MODEL,
+      model: env.GROQ_LLM_MODEL,
       ...options
     });
     return result;
@@ -178,7 +178,7 @@ const correctTransaction = async (currentDraft, correctionTranscript, options = 
   const ai = await getAiEngine();
   try {
     const result = await ai.correctTransaction(currentDraft, correctionTranscript, {
-      model: env.GROQ_LLAMA_MODEL,
+      model: env.GROQ_LLM_MODEL,
       ...options
     });
     return result;
@@ -211,9 +211,39 @@ const correctTransaction = async (currentDraft, correctionTranscript, options = 
 };
 
 
+const parseAssistantIntent = async (question, options = {}) => {
+  if (env.MOCK_TRANSCRIPTION) {
+    return {
+      intent: 'TOTAL_OUTSTANDING',
+      customerName: null,
+      timeframe: 'TODAY',
+      transactionTypeFilter: 'ALL',
+      limit: null,
+      detectedLanguage: 'en',
+      confidence: 0.95
+    };
+  }
+
+  const ai = await getAiEngine();
+  try {
+    return await ai.parseAssistantIntent(question, {
+      model: env.GROQ_LLM_MODEL,
+      ...options
+    });
+  } catch (error) {
+    console.error('❌ AI Assistant Intent Error:', error.message);
+    const err = new Error('Failed to understand your question. Please try rephrasing.');
+    err.statusCode = error.status === 429 ? 429 : 500;
+    err.errorCode = error.status === 429 ? 'AI_RATE_LIMITED' : 'ASSISTANT_INTENT_FAILED';
+    err.isPublic = true;
+    throw err;
+  }
+};
+
 module.exports = {
   getAiEngine,
   transcribeAudio,
   extractTransaction,
-  correctTransaction
+  correctTransaction,
+  parseAssistantIntent
 };

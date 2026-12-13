@@ -9,7 +9,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 export const MODELS = {
   TRANSCRIPTION: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3',
-  EXTRACTION: process.env.GROQ_LLAMA_MODEL || 'llama-3.3-70b-versatile'
+  EXTRACTION: process.env.GROQ_LLM_MODEL || process.env.GROQ_LLAMA_MODEL || 'openai/gpt-oss-120b'
 };
 
 let groqInstance = null;

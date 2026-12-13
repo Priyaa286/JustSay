@@ -56,68 +56,137 @@ const createCustomer = async (data) => {
   });
 };
 
+const normalizeName = (str) => str.trim().replace(/\s+/g, ' ').toLowerCase();
+
+const collapseRepeatedChars = (str) => str.replace(/([a-z])\1+/g, '$1');
+
+const levenshtein = (a, b) => {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+};
+
+const isConservativeFuzzyMatch = (candidate, target) => {
+  if (!candidate || !target) return false;
+  if (collapseRepeatedChars(candidate) === collapseRepeatedChars(target)) return true;
+  if (target.length < 4) return false;
+  const maxDist = target.length >= 6 ? 2 : 1;
+  return levenshtein(candidate, target) <= maxDist;
+};
+
+const maskPhone = (phone) => {
+  if (!phone || phone.length < 4) return null;
+  return `******${phone.slice(-4)}`;
+};
+
+const formatCandidate = (c) => ({
+  id: c.id,
+  name: c.name,
+  nickname: c.nickname,
+  maskedPhone: maskPhone(c.normalizedPhoneNumber || c.phoneNumber),
+  balancePaise: c.balance,
+  balanceRupees: c.balance / 100
+});
+
 /**
- * Resolves a customer by spoken name or nickname.
- * 
- * Performs case-insensitive, whitespace-normalized matching
- * against both the `name` and `nickname` fields.
- * 
- * - Exactly one match → returns the customer.
- * - Zero matches → throws 404 (customer not found).
- * - Multiple matches → throws 409 (ambiguous).
- * 
- * Does NOT create customers. Does NOT use fuzzy matching.
+ * Structured customer resolution returning:
+ * - EXISTING_CUSTOMER
+ * - MULTIPLE_MATCHES
+ * - NEW_CUSTOMER
+ * - NEEDS_CLARIFICATION
  */
-const resolveCustomerByName = async (person) => {
-  if (!person || typeof person !== 'string') {
-    const err = new Error('person is required for customer resolution');
-    err.statusCode = 400;
-    throw err;
+const resolveCustomerCandidates = async (person) => {
+  if (!person || typeof person !== 'string' || normalizeName(person).length === 0) {
+    return {
+      status: 'NEEDS_CLARIFICATION',
+      reason: "I couldn't identify the customer name. Please repeat it.",
+      candidates: []
+    };
   }
 
-  // Normalize: trim + collapse internal whitespace + lowercase
-  const normalized = person.trim().replace(/\s+/g, ' ').toLowerCase();
-
-  if (normalized.length === 0) {
-    const err = new Error('person must not be empty');
-    err.statusCode = 400;
-    throw err;
-  }
-
-  // Fetch all customers and match in JS (SQLite lacks native ILIKE).
-  // For a small-vendor dataset this is efficient and correct.
+  const normalized = normalizeName(person);
   const allCustomers = await prisma.customer.findMany();
 
-  const matches = allCustomers.filter((c) => {
-    const nameNorm = c.name.trim().replace(/\s+/g, ' ').toLowerCase();
-    const nicknameNorm = c.nickname
-      ? c.nickname.trim().replace(/\s+/g, ' ').toLowerCase()
-      : null;
-
+  // Tier 1: Exact normalized match
+  const exactMatches = allCustomers.filter((c) => {
+    const nameNorm = normalizeName(c.name);
+    const nicknameNorm = c.nickname ? normalizeName(c.nickname) : null;
     return nameNorm === normalized || nicknameNorm === normalized;
   });
 
-  if (matches.length === 0) {
+  if (exactMatches.length === 1) {
+    return { status: 'EXISTING_CUSTOMER', customer: exactMatches[0], matchReason: 'EXACT' };
+  }
+  if (exactMatches.length > 1) {
+    return {
+      status: 'MULTIPLE_MATCHES',
+      reason: `I found ${exactMatches.length} customers named "${person}". Please select one.`,
+      candidates: exactMatches.map(formatCandidate)
+    };
+  }
+
+  // Tier 2: Conservative fuzzy match + partial token match (e.g. "Ravi" -> "S. Ravi", "Ravi Kumar")
+  const fuzzyOrPartial = allCustomers.filter((c) => {
+    const nameNorm = normalizeName(c.name);
+    const nicknameNorm = c.nickname ? normalizeName(c.nickname) : null;
+    const isFuzzy = isConservativeFuzzyMatch(nameNorm, normalized) || isConservativeFuzzyMatch(nicknameNorm, normalized);
+    const isPartial = normalized.length >= 3 && (nameNorm.includes(normalized) || (nicknameNorm && nicknameNorm.includes(normalized)));
+    return isFuzzy || isPartial;
+  });
+
+  if (fuzzyOrPartial.length === 1) {
+    return { status: 'EXISTING_CUSTOMER', customer: fuzzyOrPartial[0], matchReason: 'FUZZY_OR_PARTIAL' };
+  }
+  if (fuzzyOrPartial.length > 1) {
+    return {
+      status: 'MULTIPLE_MATCHES',
+      reason: `I found ${fuzzyOrPartial.length} customers matching "${person}". Please select one.`,
+      candidates: fuzzyOrPartial.map(formatCandidate)
+    };
+  }
+
+  return { status: 'NEW_CUSTOMER', candidates: [] };
+};
+
+/**
+ * Resolves a customer by spoken name or nickname (backward-compatible wrapper).
+ */
+const resolveCustomerByName = async (person) => {
+  const res = await resolveCustomerCandidates(person);
+  if (res.status === 'NEEDS_CLARIFICATION') {
+    const err = new Error(res.reason);
+    err.statusCode = 400;
+    throw err;
+  }
+  if (res.status === 'MULTIPLE_MATCHES') {
+    const err = new Error(res.reason);
+    err.statusCode = 409;
+    err.code = 'CUSTOMER_AMBIGUOUS';
+    err.candidates = res.candidates;
+    throw err;
+  }
+  if (res.status === 'NEW_CUSTOMER') {
     const err = new Error(`No customer found matching "${person}". Please register the customer first.`);
     err.statusCode = 404;
     err.code = 'CUSTOMER_NOT_FOUND';
     throw err;
   }
-
-  if (matches.length > 1) {
-    const names = matches.map((m) => `${m.name} (${m.id})`).join(', ');
-    const err = new Error(`Multiple customers match "${person}": ${names}. Please specify the exact customer.`);
-    err.statusCode = 409;
-    err.code = 'CUSTOMER_AMBIGUOUS';
-    throw err;
-  }
-
-  return matches[0];
+  return res.customer;
 };
 
 module.exports = {
   getAllCustomers,
   getCustomerById,
   createCustomer,
+  resolveCustomerCandidates,
   resolveCustomerByName
 };

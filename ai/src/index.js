@@ -13,10 +13,13 @@
 
 export { transcribeAudio, DEFAULT_WHISPER_PROMPT } from './services/transcriptionService.js';
 export { extractTransaction, correctTransaction } from './services/extractionService.js';
+export { parseAssistantIntent } from './services/assistantService.js';
+export { AssistantIntentSchema, AssistantIntentEnum } from './schemas/assistantIntentSchema.js';
 export { getGroqClient, resetGroqClient, MODELS } from './services/groqService.js';
 export { TransactionSchema, ReferenceSchema, TransactionTypeSchema } from './schemas/transactionSchema.js';
 export { RawExtractionSchema, enforceSafetyInvariants } from './schemas/extractionSchema.js';
 export { normalizeTranscript, normalizeTamilNumbers } from './utils/normalizeTranscript.js';
+export { parseNumberTokens, normalizeSpokenNumbers } from './utils/numberParser.js';
 export { EXTRACTION_SYSTEM_PROMPT, buildExtractionMessages } from './prompts/extractionPrompt.js';
 export { CORRECTION_SYSTEM_PROMPT, buildCorrectionMessages } from './prompts/correctionPrompt.js';
 
