@@ -337,12 +337,6 @@ The validation focus includes:
 **GitHub Repository:**  
 https://github.com/Priyaa286/JustSay
 
-**Live Application:**  
-https://justsay-ledger.onrender.com
-
-**Demo Video:**  
-https://drive.google.com/file/d/1sv4qNjTjuANfdoBKQ9h1FjF-kNTPkCJX/view?usp=sharing
-
 ---
 
 ## Our Vision
